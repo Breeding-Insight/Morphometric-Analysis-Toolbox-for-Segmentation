@@ -405,7 +405,8 @@ installed, run, and structured, and can help you troubleshoot a batch.
 
 ## Publication case study repos and datasets
 The grapevine study, mask-rcnn, and yolo26x models are accessible here: https://github.com/Breeding-Insight/grape-leaf-morphometrics
-The hemp ground truth images are accessible here: https://zenodo.org/records/24845497
+The hemp and peduncle perspective transformed ground truth images are accessible here: https://zenodo.org/records/24846219 
+The BiRefNet train, test, and validation sets are accessible here: https://zenodo.org/records/24845497
 
 
 ## Reproducibility and citing
