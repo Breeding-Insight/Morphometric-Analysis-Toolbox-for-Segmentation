@@ -403,12 +403,6 @@ that don't read AGENTS.md on their own), so a coding assistant you point at your
 — Claude Code, Codex, Cursor, Copilot, Gemini CLI — already knows how MATS is
 installed, run, and structured, and can help you troubleshoot a batch.
 
-## Publication case study repos and datasets
-The grapevine study, mask-rcnn, and yolo26x models are accessible here: https://github.com/Breeding-Insight/grape-leaf-morphometrics
-The hemp and peduncle perspective transformed ground truth images are accessible here: https://zenodo.org/records/24846219 
-The BiRefNet train, test, and validation sets are accessible here: https://zenodo.org/records/24845497
-
-
 ## Reproducibility and citing
 
 For a published analysis, retain the MATS version (`mats --version`), the exact
@@ -424,6 +418,11 @@ the companion manuscript when its citation is available. A version-specific
 software DOI identifies the archived code; a separate weights DOI identifies
 the model files. The Python distribution is `mats-morpho`, and its command is
 `mats`.
+
+  ### Publication case study repos and datasets
+  - The grapevine study, mask-rcnn, and yolo26x models are accessible here: https://github.com/Breeding-Insight/grape_peduncle
+  - The hemp and peduncle perspective transformed ground truth images are accessible here: https://zenodo.org/records/24846219
+  - The BiRefNet train, test, and validation sets are accessible here: https://zenodo.org/records/24845497
 
 ## Funding
 
