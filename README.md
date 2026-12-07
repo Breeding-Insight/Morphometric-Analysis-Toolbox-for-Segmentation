@@ -420,7 +420,7 @@ the model files. The Python distribution is `mats-morpho`, and its command is
 `mats`.
 
   ### Publication case study repos and datasets
-  - The grapevine study, mask-rcnn, and yolo26x models are accessible here: https://github.com/Breeding-Insight/grape_peduncle
+  - The grapevine study, mask-rcnn, and yolo26x models are accessible here: https://github.com/Breeding-Insight/grape-peduncle-MATS
   - The hemp and peduncle perspective transformed ground truth images are accessible here: https://zenodo.org/records/24846219
   - The BiRefNet train, test, and validation sets are accessible here: https://zenodo.org/records/24845497
 
