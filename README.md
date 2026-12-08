@@ -106,8 +106,8 @@ next one. The sidebar lists the steps in order:
    that object in one step.
    - **Flash fill** fills enclosed holes, as in MATS. It is off by default, so
      real holes are kept. Turn on **Flash fill holes** to fill each region you
-     pick, use the Flash fill tool to click an object (or a single hole), or
-     choose **Flash fill all objects**. **Holes up to (% of object)** limits it
+     pick, or use the Flash fill tool to click an object (or a single hole).
+     **Holes up to (% of object)** limits it
      to holes no larger than that share of their object, so pinholes fill and
      insect damage stays; 100 fills every hole. The Objects list shows each
      object's holes and its largest one, and a click inside a single hole fills

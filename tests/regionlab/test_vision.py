@@ -100,6 +100,14 @@ def test_flash_fill_all_objects_and_by_click():
         flash_fill(filled, (30, 20))
     with pytest.raises(ValueError, match='Click an object'):
         flash_fill(state, (2, 2))
+    # Filling by object_id fills only the selected object and respects max_percent.
+    by_id, target = flash_fill(state, object_id='o1')
+    assert target == 'o1'
+    assert decode_mask(by_id['objects'][1]['mask'])[30, 60] and not decode_mask(by_id['objects'][0]['mask'])[30, 30]
+    with pytest.raises(ValueError, match='no enclosed holes'):
+        flash_fill(by_id, object_id='o1')
+    with pytest.raises(ValueError, match='Select an object first'):
+        flash_fill(state, object_id='missing')
 
 
 def test_box_object_finds_the_object_in_the_box():
@@ -419,3 +427,29 @@ def test_edge_snap_field_is_monotonic_and_rle_matches_browser_bytes():
     assert m25[near_tooth].all() and not m25[faint_tip].all()
     assert m80[faint_tip].all()
     assert not m80[0:10, 0:10].any()
+
+
+def test_box_zoom_object_uses_full_image_context_and_clips_to_zoom():
+    from regionlab.vision import box_zoom_object
+    image = np.full((80, 100, 3), 240, np.uint8)
+    image[25:55, 30:70] = (30, 80, 35)
+    mask = box_zoom_object(image, [28, 23, 72, 57])
+    assert mask.shape == (80, 100)
+    assert mask[30:50, 35:65].all()
+    assert not mask[:23, :].any() and not mask[57:, :].any()
+    assert not mask[:, :28].any() and not mask[:, 72:].any()
+
+
+def test_object_zoom_box_prefers_recorded_zoom_and_falls_back_to_padded_bbox():
+    from regionlab.vision import apply_mask, object_zoom_box
+    mask = np.zeros((100, 120), bool)
+    mask[30:50, 40:60] = True
+    state = {'width': 120, 'height': 100, 'objects': [], 'status': 'unstarted', 'negative': False}
+    state = apply_mask(state, mask, 1, zoom_box=[10, 12, 90, 88])
+    obj = state['objects'][0]
+    assert obj['zoom_box'] == [10, 12, 90, 88]
+    assert object_zoom_box(state, obj) == [10, 12, 90, 88]
+
+    # Without a recorded zoom_box (e.g. annotated on full view or after Rotate/Flip/Crop), fall back to padded bbox.
+    obj_no_box = {k: v for k, v in obj.items() if k != 'zoom_box'}
+    assert object_zoom_box(state, obj_no_box) == [24, 14, 76, 66]

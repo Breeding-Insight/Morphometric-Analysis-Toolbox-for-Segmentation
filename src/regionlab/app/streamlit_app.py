@@ -13,6 +13,10 @@ def close_project():
         st.session_state.pop(key, None)
 
 
+def swap_sides():
+    st.session_state['swap_sides'] = not st.session_state.get('swap_sides', False)
+
+
 project = None
 if 'project_path' in st.session_state:
     try:
@@ -42,6 +46,15 @@ else:
             st.progress(summary['approved'] / total if total else 0.0,
                         text=f"{summary['approved']} of {total} images approved")
             st.button('Switch project', icon=':material/swap_horiz:', on_click=close_project, width='stretch')
+            st.button('Swap sides', icon=':material/compare_arrows:', on_click=swap_sides, width='stretch',
+                      help='Move the sidebar to the right and the Objects menu to the left (or switch back).')
         st.caption(f'RegionLab {__version__} · runs locally')
+    if st.session_state.get('swap_sides'):
+        st.html(
+            '<style>'
+            '[data-testid="stAppViewContainer"]{flex-direction:row-reverse;}'
+            'section[data-testid="stSidebar"][aria-expanded="false"]{display:none;}'
+            '</style>'
+        )
 
 page.run()

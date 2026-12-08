@@ -16,11 +16,21 @@ def native_annotation(project, item):
     transforms = batch.native_transforms(original.shape[1], original.shape[0], state)
     image = batch.replay(original, state)
     height, width = image.shape[:2]
+    rx, ry = width / state['width'], height / state['height']
     objects = []
     for obj in state['objects']:
         mask = decode_mask(obj['mask'])
         enlarged = cv2.resize(mask.astype('uint8'), (width, height), interpolation=cv2.INTER_NEAREST_EXACT)
-        objects.append({**obj, 'mask': encode_mask(enlarged)})
+        entry = {**obj, 'mask': encode_mask(enlarged)}
+        if isinstance(obj.get('zoom_box'), (list, tuple)) and len(obj['zoom_box']) == 4:
+            bx1, by1, bx2, by2 = obj['zoom_box']
+            sx1, sy1 = max(0, round(bx1 * rx)), max(0, round(by1 * ry))
+            sx2, sy2 = min(width, round(bx2 * rx)), min(height, round(by2 * ry))
+            if sx1 < sx2 and sy1 < sy2:
+                entry['zoom_box'] = [sx1, sy1, sx2, sy2]
+            else:
+                entry.pop('zoom_box', None)
+        objects.append(entry)
     native = {**state, 'scale': 1., 'import_scale': state['scale'], 'width': width, 'height': height,
               'transforms': transforms, 'objects': objects}
     return image, native

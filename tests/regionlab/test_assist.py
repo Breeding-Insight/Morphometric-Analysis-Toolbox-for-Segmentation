@@ -174,3 +174,70 @@ def test_expanded_zoom_encodes_all_pixels_and_keeps_prompts_in_crop_coordinates(
     mask = predictor.predict_prompt(image, prompt)
     assert model.last_points == [[1168, 78], [2, 2]] and model.last_labels == [1, 0]
     assert mask.shape == (83, 1171) and mask[78, 1168] and not mask[2, 2]
+
+
+def test_sam3_predictor_reconfigures_grid_in_memory_without_reloading():
+    class FakeRope:
+        def __init__(self, config, end_x, end_y, scale=1.0):
+            self.end_x, self.end_y, self.scale = end_x, end_y, scale
+            self.device = None
+
+        def to(self, device=None):
+            self.device = device
+            return self
+
+    class ReconfigurableModel(FakeModel):
+        def __init__(self):
+            super().__init__()
+            self.backbone_feature_sizes = [[288, 288], [144, 144], [72, 72]]
+            self.prompt_encoder = SimpleNamespace(image_embedding_size=(72, 72), mask_input_size=(288, 288),
+                                                  input_image_size=1008)
+            backbone_cfg = SimpleNamespace(window_size=24)
+            self.global_layer = SimpleNamespace(window_size=0, rotary_emb=FakeRope(backbone_cfg, 72, 72, 24 / 72))
+            self.window_layer = SimpleNamespace(window_size=24, rotary_emb=FakeRope(backbone_cfg, 24, 24, 1.0))
+            self.vision_encoder = SimpleNamespace(
+                backbone=SimpleNamespace(config=backbone_cfg, layers=[self.window_layer, self.global_layer]))
+            self.config = SimpleNamespace(
+                vision_config=SimpleNamespace(image_size=1008, backbone_feature_sizes=self.backbone_feature_sizes),
+                prompt_encoder_config=SimpleNamespace(image_size=1008, patch_size=14),
+            )
+
+    class PaddedProcessor(FakeProcessor):
+        def __init__(self):
+            super().__init__()
+            self.target_size = 1008
+
+        def __call__(self, images=None, do_resize=True, **kwargs):
+            return super().__call__(images=images, **kwargs)
+
+    model = ReconfigurableModel()
+    processor = PaddedProcessor()
+    predictor = assist.Sam3Predictor('/fake/sam3', device='cpu', _model=model, _processor=processor)
+
+    # First run at a smaller zoom grid (560 = 40 * 14).
+    predictor.set_native_side(560)
+    assert model.prompt_encoder.image_embedding_size == (40, 40)
+    assert model.prompt_encoder.input_image_size == 560
+    assert model.backbone_feature_sizes == [[160, 160], [80, 80], [40, 40]]
+    assert (model.global_layer.rotary_emb.end_x, model.global_layer.rotary_emb.end_y) == (40, 40)
+    assert model.global_layer.rotary_emb.device == 'cpu'
+    assert (model.window_layer.rotary_emb.end_x, model.window_layer.rotary_emb.end_y) == (24, 24)
+    assert processor.target_size == 560
+
+    small = np.zeros((120, 200, 3), np.uint8)
+    mask_small = predictor.predict(small, [(30, 40)], cache_key=('z1',))
+    assert mask_small.shape == (120, 200) and mask_small[40, 30] and model.encode_calls == 1
+
+    # Switch to an expanded zoom grid (1176 = 84 * 14) on the exact same model instance.
+    predictor.set_native_side(1176)
+    assert model.prompt_encoder.image_embedding_size == (84, 84)
+    assert (model.global_layer.rotary_emb.end_x, model.global_layer.rotary_emb.end_y) == (84, 84)
+    assert processor.target_size == 1176
+    assert predictor._cache is None
+
+    # Switch back to full-image default mode (None -> 1008).
+    predictor.set_native_side(None)
+    assert model.prompt_encoder.image_embedding_size == (72, 72)
+    assert processor.target_size == 1008
+    mask_full = predictor.predict(small, [(30, 40)], cache_key=('full',))
+    assert mask_full.shape == (120, 200) and mask_full[40, 30]

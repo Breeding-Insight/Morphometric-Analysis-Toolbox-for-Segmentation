@@ -46,7 +46,6 @@ def go(key):
 
 def header(key, describe=True):
     step = workflow.STEP[key]
-    st.caption(f"Step {step['number']} of {len(workflow.STEPS)}")
     st.title(step['title'], anchor=False)
     if describe:
         st.markdown(step['description'])

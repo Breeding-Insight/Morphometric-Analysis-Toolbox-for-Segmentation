@@ -105,10 +105,46 @@ def box_object(image, points):
     return mask
 
 
-def apply_mask(state, mask, class_id, object_id=None, subtract=False):
+def box_zoom_object(image, box):
+    """Run Smart box (GrabCut) using a zoom region [x1, y1, x2, y2] as the foreground box with full-image context."""
+    height, width = image.shape[:2]
+    x1, y1, x2, y2 = (int(v) for v in box)
+    x1, y1 = max(0, x1), max(0, y1)
+    x2, y2 = min(width, x2), min(height, y2)
+    if x2 - x1 < 2 or y2 - y1 < 2:
+        raise ValueError('Zoom region is too small for Smart box.')
+    px1, py1, px2, py2 = x1, y1, x2 - 1, y2 - 1
+    if px1 == 0 and py1 == 0 and px2 == width - 1 and py2 == height - 1:
+        if width < 4 or height < 4:
+            raise ValueError('Leave some background outside the box.')
+        px1, py1, px2, py2 = 1, 1, width - 2, height - 2
+    raw = box_object(image, [(px1, py1), (px2, py2)])
+    mask = np.zeros((height, width), bool)
+    mask[y1:y2, x1:x2] = raw[y1:y2, x1:x2]
+    return mask
+
+
+def object_zoom_box(state, obj, pad_ratio=0.2):
+    """Target half-open [x1, y1, x2, y2] box for Zoom to object: recorded annotation zoom_box or padded mask bbox."""
+    width, height = int(state['width']), int(state['height'])
+    saved = obj.get('zoom_box')
+    if isinstance(saved, (list, tuple)) and len(saved) == 4:
+        x1, y1, x2, y2 = (int(v) for v in saved)
+        if 0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height:
+            return [x1, y1, x2, y2]
+    mask = decode_mask(obj['mask'])
+    if not mask.any():
+        return [0, 0, width, height]
+    x, y, w, h = cv2.boundingRect(mask.view(np.uint8))
+    pad = max(16, int(round(max(w, h) * pad_ratio)))
+    return [max(0, x - pad), max(0, y - pad), min(width, x + w + pad), min(height, y + h + pad)]
+
+
+def apply_mask(state, mask, class_id, object_id=None, subtract=False, zoom_box=None):
     result = copy.deepcopy(state)
     if not mask.any():
         raise ValueError('The selection is empty. Adjust the settings or draw a region.')
+    recorded_box = [int(v) for v in zoom_box] if zoom_box is not None else None
     if object_id:
         obj = next(o for o in result['objects'] if o['id'] == object_id)
         previous = decode_mask(obj['mask'])
@@ -116,9 +152,13 @@ def apply_mask(state, mask, class_id, object_id=None, subtract=False):
         if not mask.any():
             raise ValueError('This removes the entire object. Use Delete object instead.')
         obj['mask'] = encode_mask(mask)
+        if recorded_box is not None:
+            obj['zoom_box'] = recorded_box
     else:
-        result['objects'].append({'id': uuid.uuid4().hex, 'class_id': class_id,
-                                  'mask': encode_mask(mask)})
+        entry = {'id': uuid.uuid4().hex, 'class_id': class_id, 'mask': encode_mask(mask)}
+        if recorded_box is not None:
+            entry['zoom_box'] = recorded_box
+        result['objects'].append(entry)
     result.update(status='in progress', negative=False)
     return result
 
@@ -312,13 +352,26 @@ def hole_at(mask, point):
     return component(holes(mask), point)
 
 
-def flash_fill(state, point=None, max_percent=100):
-    """Fill holes up to max_percent of each object in every object or in the clicked object, or fill only
-    the clicked hole, whatever its size.
+def flash_fill(state, point=None, max_percent=100, object_id=None):
+    """Fill holes up to max_percent of each object in every object, in one selected object, or in the clicked
+    object, or fill only the clicked hole, whatever its size.
 
-    Returns the new state and the ID of the object a click filled (None for all objects).
+    Returns the new state and the ID of the object filled (None for all objects).
     """
     result = copy.deepcopy(state)
+    if object_id is not None:
+        obj = next((o for o in result['objects'] if o['id'] == object_id), None)
+        if obj is None:
+            raise ValueError('Select an object first.')
+        mask = decode_mask(obj['mask'])
+        if not holes(mask).any():
+            raise ValueError('This object has no enclosed holes.')
+        extra = fill_holes(mask, max_percent) & ~mask
+        if not extra.any():
+            raise ValueError(_limit_message(max_percent, 'None of its holes is'))
+        obj['mask'] = encode_mask(mask | extra)
+        result['status'] = 'in progress'
+        return result, obj['id']
     if point is None:
         filled = found = 0
         for obj in result['objects']:
@@ -754,6 +807,7 @@ def transform(project, state, kind, bounds=None):
         mask = change(decode_mask(obj['mask'])).copy()
         if mask.any():
             obj['mask'] = encode_mask(mask)
+            obj.pop('zoom_box', None)
             retained.append(obj)
     result['objects'] = retained
     result['transforms'].append({'kind': kind, 'bounds': bounds})

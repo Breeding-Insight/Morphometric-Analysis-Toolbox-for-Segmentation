@@ -6,21 +6,24 @@ from .project import png
 
 # What each tool is for, then how to use it. Shown above the canvas.
 HINTS = {
-    'Threshold': 'Magenta marks pixels {side} than the threshold. Click a region to preview it, adjust Snap to edge '
-                 'if needed, then press Enter or click Add object. Shift-click the selected object to add its '
-                 'magenta border.',
+    'Threshold': 'Magenta marks pixels {side} than the threshold. Click a region to preview it, then press Enter or '
+                 'use Add in Objects (or switch straight to Draw & edit / Touch up). '
+                 'Shift-click the selected object to add its magenta border.',
     'Color picker': 'Click inside the region to sample its color. Shift-click nearby background to refine the '
-                    'selection. Adjust Color tolerance, then choose Add region to save the preview.',
+                    'selection. Adjust Color tolerance, then press Enter or use Add in Objects.',
+    'Fine color': 'Touch up: click a discolored spot to add it directly to the selected object. Each click builds on '
+                  'the last; Alt-click cuts. Adjust Fine tolerance if needed.',
     'SAM 3': 'Click an object to preview SAM 3\'s outline. Click again to include more of it; Alt-click (Option) '
              'or right-click background to leave out. Enter adds the object, Backspace removes the last point, '
              'and Esc clears the points.',
-    'Smart box': 'Drag a box around one object, with a little background inside the box. RegionLab finds the '
-                 'object in it.',
+    'Smart box': 'In a zoom region, click the image or Run on zoom region to segment the whole zoom; otherwise drag '
+                 'a box around one object with a little background inside.',
     'Flash fill': 'Click an object to fill its holes up to the size limit, or click inside one hole to fill just '
                   'that hole, whatever its size.',
-    'Polygon': 'Click points around the region. Click the first point, double-click, or press Enter to finish. '
+    'Polygon': 'Click points around the region to add to the selected object (or start a new one when none is '
+               'selected). Alt cuts. Click the first point, double-click, or press Enter to finish. '
                'Backspace removes the last point.',
-    'Rectangle': 'Drag a box to label a rectangular region.',
+    'Rectangle': 'Drag a box to add to the selected object (or start a new one when none is selected). Alt cuts.',
     'Brush': 'Touch up: paint missing pixels onto the selected object, or start a new object when none is '
              'selected. The circle shows the brush size.',
     'Eraser': 'Touch up: paint over extra pixels to remove them from the selected object, or from any object '
@@ -36,6 +39,7 @@ JS = r'''
 export default function({data, parentElement, setTriggerValue}) {
  const $=s=>parentElement.querySelector(s);
  const canvas=$('canvas'), ctx=canvas.getContext('2d');
+ const stage=$('[data-stage]'), busyEl=$('[data-busy]');
  const bar=$('[data-threshold]'), range=$('[data-range]'), value=$('[data-value]'), mode=$('[data-mode]');
  const auto=$('[data-auto]'), finish=$('[data-finish]');
  const snapBar=$('[data-sam-snap]'), snapRange=$('[data-snap-range]'), snapOut=$('[data-snap-value]');
@@ -68,14 +72,16 @@ export default function({data, parentElement, setTriggerValue}) {
   const hi=anchor.map((v,i)=>Math.max(v,endPixel[i])+1);
   points=[lo,hi].map(p=>[p[0]*W/nativeSize[0],p[1]*H/nativeSize[1]]);
  }
- const clickTools=['Open detail','Threshold','Color picker','SAM 3','Flash fill','Select'];
+ const clickTools=['Open detail','Threshold','Color picker','Fine color','SAM 3','Flash fill','Select'];
  // SAM 3 clicks are prompt points, never selections, so hovering an object does not highlight it.
  const pickTools=clickTools.filter(t=>t!=='SAM 3');
  const sam=data.sam, thPick=data.threshold_pick;
- const snapSource=tool==='SAM 3'?sam:(tool==='Threshold'?thPick:null);
+ const snapSource=tool==='SAM 3'?sam:null;
  // Per-element cache that survives reruns: view, decoded image, threshold grid.
  const store=parentElement._store||(parentElement._store={});
- let points=[], down=null, hover=null, space=false, dead=false, frame=0, cutoff=TH.cutoff, snapVal=snapSource?.snap||0, thCleared=false;
+ let points=[], down=null, hover=null, space=false, dead=false, busy=false, frame=0, cutoff=TH.cutoff, snapVal=snapSource?.snap||0, thCleared=false;
+ function setBusy(on){busy=on;if(busyEl)busyEl.hidden=!on;if(stage)stage.classList.toggle('is-busy',on);}
+ setBusy(false);
  let zoom=1, panX=0, panY=0;
  if(store.view && store.view.image===data.image_id)({zoom,x:panX,y:panY}=store.view);
  const remember=()=>{store.view={image:data.image_id,zoom,x:panX,y:panY};};
@@ -88,7 +94,7 @@ export default function({data, parentElement, setTriggerValue}) {
  if(!image){image=new Image();image.src=data.image;store.image={key:data.image_key,el:image};}
  const overlay=new Image();
  const snapCost=snapSource?.cost||null;
- const preview=data.color_pick?.preview||(snapCost?null:snapSource?.preview);
+ const preview=data.color_pick?.preview||(tool==='Threshold'?thPick?.preview:(snapCost?null:sam?.preview));
  const previewImage=preview?new Image():null;
 
  function getSnapCost(){
@@ -195,7 +201,7 @@ export default function({data, parentElement, setTriggerValue}) {
   ctx.globalAlpha=data.opacity;
   if(overlay.complete&&overlay.naturalWidth){ctx.imageSmoothingEnabled=false;ctx.drawImage(overlay,0,0,W,H);}
   ctx.globalAlpha=1;
-  const activeSnap=snapCost&&(tool==='SAM 3'||(tool==='Threshold'&&!thCleared));
+  const activeSnap=snapCost&&tool==='SAM 3';
   if(activeSnap){
    const sc=getSnapCost();
    if(sc){ctx.imageSmoothingEnabled=false;ctx.drawImage(renderSnap(sc),sc.x,sc.y);}
@@ -264,22 +270,30 @@ export default function({data, parentElement, setTriggerValue}) {
  }
  function near(p){return hover&&Math.hypot(p[0]-hover[0],p[1]-hover[1])*fit*zoom/ratio()<8;}
  function send(op,e){
+  if(busy)return;
   const payload={id:crypto.randomUUID(),tool,view_key:data.image_key,revision:data.revision,points:op,size:data.size,add:!!(e&&e.shiftKey),cut:!!(e&&e.altKey)};
   if(tool==='Threshold')payload.cutoff=cutoff;
   if(tool==='Color picker')payload.scope=data.color_pick.scope;
-  if(tool==='SAM 3'){payload.scope=sam?.scope;payload.exclude=!!(e&&(e.altKey||e.button===2));}
+  if(tool==='SAM 3'){payload.scope=sam?.scope;payload.exclude=!!(e&&(e.altKey||e.button===2));setBusy(true);}
   setTriggerValue('operation',payload);points=[];request();
  }
  // Enter, Backspace, and Esc act on the SAM 3 points kept in Python.
  function samAction(action){
-  if(!sam||!sam.points.length)return false;
+  if(busy||!sam||!sam.points.length)return false;
+  if(action==='undo'||action==='clear')setBusy(true);
   setTriggerValue('operation',{id:crypto.randomUUID(),tool,revision:data.revision,points:[],action,snap:snapVal,scope:sam.scope});return true;
+ }
+ // Enter and Esc act on the Color picker / Fine color preview kept in Python.
+ function colorAction(action){
+  if(!data.color_pick||!data.color_pick.preview)return false;
+  setTriggerValue('operation',{id:crypto.randomUUID(),tool,view_key:data.image_key,revision:data.revision,
+   points:[],action,scope:data.color_pick.scope});return true;
  }
  // Enter and Esc act on the Threshold preview kept in Python.
  function thresholdAction(action){
-  if(!thPick||!thPick.cost||thCleared)return false;
+  if(!thPick||!thPick.preview||thCleared)return false;
   setTriggerValue('operation',{id:crypto.randomUUID(),tool,view_key:data.image_key,revision:data.revision,
-   points:[],action,snap:snapVal,scope:thPick.scope});return true;
+   points:[],action,scope:thPick.scope});return true;
  }
  function finishPolygon(e){if(points.length>=3)send(points,e);}
 
@@ -313,6 +327,7 @@ export default function({data, parentElement, setTriggerValue}) {
    request();return;}
   if(tool==='Polygon')return;
   if(tool==='Brush'||tool==='Eraser'){send(points.length>1?points:[d.p,d.p],e);return;}
+  if(tool==='Smart box'&&data.zoom_active&&!d.moved){send([d.p],e);return;}
   if(!d.moved||points.length<2){points=[];request();return;}
   if(tool==='Zoom region'){
    setTriggerValue('operation',{id:crypto.randomUUID(),tool,view_key:data.image_key,revision:data.revision,
@@ -325,16 +340,33 @@ export default function({data, parentElement, setTriggerValue}) {
  canvas.onpointerleave=()=>{if(!down){hover=null;request();}};
  canvas.oncontextmenu=e=>e.preventDefault();
  canvas.ondblclick=e=>{if(tool==='Polygon'){points.pop();finishPolygon(e);}};
+ function handleEscape(e){
+  if(tool==='SAM 3'&&sam?.points?.length){e.preventDefault();samAction('clear');return;}
+  if(tool==='Threshold'&&thPick&&!thCleared){e.preventDefault();thresholdAction('clear');return;}
+  if(tool==='Color picker'&&data.color_pick?.preview){e.preventDefault();colorAction('clear');return;}
+  if(points.length||down){e.preventDefault();clearHold();points=[];down=null;request();return;}
+  if(data.zoom_active||tool==='Zoom region'){
+   e.preventDefault();
+   setTriggerValue('operation',{id:crypto.randomUUID(),tool:'History',action:'exit_zoom',revision:data.revision,view_key:data.image_key});
+  }
+ }
  canvas.onkeydown=e=>{
   if(e.key===' '){e.preventDefault();if(!space){space=true;request();}return;}
-  if(tool==='SAM 3'&&['Enter','Backspace','Escape'].includes(e.key)){
-   e.preventDefault();samAction({Enter:'new',Backspace:'undo',Escape:'clear'}[e.key]);return;}
-  if(tool==='Threshold'&&thPick&&!thCleared&&['Enter','Escape'].includes(e.key)){
-   e.preventDefault();thresholdAction(e.key==='Enter'?(thPick.intent||'new'):'clear');return;}
-  if(e.key==='Escape'){clearHold();points=[];down=null;request();return;}
+  if(e.key==='Escape'){if(!e.defaultPrevented)handleEscape(e);return;}
+  if(tool==='SAM 3'&&sam?.points?.length&&['Enter','Backspace'].includes(e.key)){
+   e.preventDefault();samAction({Enter:'new',Backspace:'undo'}[e.key]);return;}
+  if(tool==='Threshold'&&thPick&&!thCleared&&e.key==='Enter'){
+   e.preventDefault();thresholdAction(thPick.intent||'new');return;}
+  if(tool==='Color picker'&&data.color_pick?.preview&&e.key==='Enter'){
+   e.preventDefault();colorAction('save');return;}
   if(tool==='Polygon'&&e.key==='Enter'){e.preventDefault();finishPolygon(e);}
   if(tool==='Polygon'&&e.key==='Backspace'){e.preventDefault();points.pop();request();}
  };
+ const onWinKey=e=>{
+  if(e.key!=='Escape'||e.repeat)return;
+  handleEscape(e);
+ };
+ window.addEventListener('keydown',onWinKey,true);
  canvas.onkeyup=e=>{if(e.key===' '){space=false;request();}};
  canvas.onblur=()=>{space=false;};
  canvas.onwheel=e=>{
@@ -358,7 +390,18 @@ export default function({data, parentElement, setTriggerValue}) {
  };
 
  bar.hidden=tool!=='Threshold';
- $('[data-measure]').textContent=green?'Greenness':'Brightness';
+ const measureBtns=parentElement.querySelectorAll('[data-measure-btn]');
+ const activeMeasure=green?'Greenness':'Brightness';
+ measureBtns.forEach(b=>{
+  const on=b.dataset.measureBtn===activeMeasure;
+  b.classList.toggle('active',on);
+  b.setAttribute('aria-pressed',on?'true':'false');
+  b.onclick=()=>{
+   if(b.dataset.measureBtn!==activeMeasure){
+    setTriggerValue('operation',{id:crypto.randomUUID(),tool:'History',action:'measure',measure:b.dataset.measureBtn,revision:data.revision,view_key:data.image_key});
+   }
+  };
+ });
  $('[data-presets]').hidden=green;$('[data-green-note]').hidden=!green;
  function setCutoff(v,trigger){cutoff=v;thCleared=true;if(tool==='Threshold')snapBar.hidden=true;
   range.value=String(v);value.textContent=String(v);request();
@@ -371,12 +414,12 @@ export default function({data, parentElement, setTriggerValue}) {
  auto.onclick=()=>setCutoff(TH.otsu,'auto');
  parentElement.querySelectorAll('[data-preset]').forEach(b=>{b.onclick=()=>setCutoff(+b.dataset.preset,+b.dataset.preset);});
 
- const showSnap=(tool==='SAM 3'||tool==='Threshold')&&!!snapCost;
+ const showSnap=tool==='SAM 3'&&!!snapCost;
  snapBar.hidden=!showSnap;
  function syncSnapUI(v){
   snapVal=v;snapRange.value=String(v);snapOut.textContent=String(v);
   snapReset.disabled=v===0;
-  snapNote.textContent=v===0?(tool==='Threshold'?'Threshold region · drag right to expand into missed edges and tips · Enter or Add object saves':'SAM 3 outline · drag right to expand into missed edges and tips'):'Expanded to bordering edge pixels · Enter or Add object saves';
+  snapNote.textContent=v===0?'SAM 3 outline · drag right to expand into missed edges and tips':'Expanded to bordering edge pixels · Enter or Add object saves';
  }
  if(showSnap){
   syncSnapUI(snapVal);
@@ -384,10 +427,8 @@ export default function({data, parentElement, setTriggerValue}) {
   snapRange.onchange=()=>setTriggerValue('snap',+snapRange.value);
   snapReset.onclick=()=>{syncSnapUI(0);request();setTriggerValue('snap',0);};
   snapRange.onkeydown=e=>{
-   if(tool==='SAM 3'&&['Enter','Backspace','Escape'].includes(e.key)){
-    e.preventDefault();samAction({Enter:'new',Backspace:'undo',Escape:'clear'}[e.key]);
-   }else if(tool==='Threshold'&&['Enter','Escape'].includes(e.key)){
-    e.preventDefault();thresholdAction(e.key==='Enter'?(thPick.intent||'new'):'clear');
+   if(tool==='SAM 3'&&['Enter','Backspace'].includes(e.key)){
+    e.preventDefault();samAction({Enter:'new',Backspace:'undo'}[e.key]);
    }
   };
  }
@@ -396,27 +437,49 @@ export default function({data, parentElement, setTriggerValue}) {
  finish.onclick=e=>finishPolygon(e);
  $('[data-cancel]').onclick=()=>{points=[];down=null;request();};
  $('[data-reset]').onclick=()=>{zoom=1;panX=panY=0;remember();request();};
+ const undoBtn=$('[data-undo]'), redoBtn=$('[data-redo]'), zoomBtn=$('[data-zoom]');
+ undoBtn.disabled=!data.can_undo;
+ redoBtn.disabled=!data.can_redo;
+ zoomBtn.disabled=!!data.zoom_disabled;
+ zoomBtn.classList.toggle('active',!!data.zoom_selected);
+ zoomBtn.setAttribute('aria-pressed',data.zoom_selected?'true':'false');
+ undoBtn.onclick=()=>{if(data.can_undo)setTriggerValue('operation',{id:crypto.randomUUID(),tool:'History',action:'undo',revision:data.revision,view_key:data.image_key});};
+ redoBtn.onclick=()=>{if(data.can_redo)setTriggerValue('operation',{id:crypto.randomUUID(),tool:'History',action:'redo',revision:data.revision,view_key:data.image_key});};
+ zoomBtn.onclick=()=>{if(!data.zoom_disabled)setTriggerValue('operation',{id:crypto.randomUUID(),tool:'History',action:'zoom',revision:data.revision,view_key:data.image_key});};
  if(previewImage){previewImage.onload=request;previewImage.src=preview.url;}
  image.onerror=overlay.onerror=()=>{
   $('[data-hint]').textContent='The browser could not display this region. Return to the overview and choose a smaller area.';
  };
  image.onload=request;overlay.onload=request;overlay.src=data.overlay;request();
  return ()=>{clearHold();dead=true;if(frame)cancelAnimationFrame(frame);
+  window.removeEventListener('keydown',onWinKey,true);
   canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onwheel=canvas.onkeydown=canvas.onkeyup=null;
   range.oninput=range.onchange=auto.onclick=null;
-  snapRange.oninput=snapRange.onchange=snapRange.onkeydown=snapReset.onclick=null;};
+  snapRange.oninput=snapRange.onchange=snapRange.onkeydown=snapReset.onclick=null;
+  undoBtn.onclick=redoBtn.onclick=zoomBtn.onclick=null;
+  measureBtns.forEach(b=>{b.onclick=null;});};
 }
 '''
 
 CSS = '''
+.stage{position:relative}
+.stage.is-busy canvas{cursor:progress}
+.busy{position:absolute;top:.75rem;right:.75rem;z-index:10;display:flex;align-items:center;gap:.5rem;
+ padding:.45rem .8rem;border-radius:999px;background:rgba(43,29,63,.92);color:#FFFFFF;
+ font-family:var(--st-font);font-size:.85rem;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.22);pointer-events:none}
+.busy[hidden]{display:none}
+.spinner{width:15px;height:15px;border:2.5px solid rgba(255,255,255,.32);border-top-color:#5EEAD4;
+ border-radius:50%;animation:rl-spin .75s linear infinite;flex-shrink:0}
+@keyframes rl-spin{to{transform:rotate(360deg)}}
 canvas{width:100%;height:auto;touch-action:none;border-radius:var(--st-base-radius);display:block;outline:none}
 canvas:focus-visible{box-shadow:0 0 0 2px var(--st-primary-color)}
 .threshold{border:1px solid var(--st-border-color);border-radius:var(--st-base-radius);padding:.6rem .9rem .2rem;
  margin-bottom:.6rem;background:var(--st-secondary-background-color);font-family:var(--st-font);color:var(--st-text-color)}
 .threshold[hidden]{display:none}
-.top{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.top{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .top label{font-weight:700;font-size:1rem}
-.top output{display:inline-block;min-width:2.2rem;font-variant-numeric:tabular-nums;color:var(--st-primary-color)}
+.top output{display:inline-block;min-width:2.2rem;font-weight:700;font-size:1.05rem;font-variant-numeric:tabular-nums;color:var(--st-primary-color)}
+.segmented-sm button{padding:.22rem .65rem;font-size:.85rem}
 .mode{font-size:.85rem;flex:1}
 input[type=range]{width:100%;margin:.5rem 0 0;accent-color:var(--st-primary-color);cursor:pointer}
 .presets{display:flex;align-items:center;gap:.4rem;font-size:.8rem;margin:.3rem 0 .5rem}
@@ -424,11 +487,19 @@ input[type=range]{width:100%;margin:.5rem 0 0;accent-color:var(--st-primary-colo
 .presets[hidden]{display:none}
 .hint{color:var(--st-text-color);font-family:var(--st-font);font-size:.95rem;margin:.2rem 0 .5rem}
 .keys{color:var(--st-text-color);font-family:var(--st-font);font-size:.8rem;opacity:.8;margin:.4rem 0}
-.actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
+.actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
+.segmented{display:inline-flex;align-items:stretch}
+.segmented button{display:inline-flex;align-items:center;gap:.35rem;border-radius:0;margin-left:-1px;position:relative}
+.segmented button:first-child{margin-left:0;border-radius:var(--st-button-radius) 0 0 var(--st-button-radius)}
+.segmented button:last-child{border-radius:0 var(--st-button-radius) var(--st-button-radius) 0}
+.segmented button:hover:not(:disabled),.segmented button:focus-visible{z-index:1}
+.segmented button.active{background:var(--st-primary-color);border-color:var(--st-primary-color);color:#FFFFFF;font-weight:600;z-index:1}
+.segmented button.active:hover:not(:disabled){filter:brightness(1.1);color:#FFFFFF}
+.segmented svg{width:1rem;height:1rem;flex-shrink:0}
 button{font-family:var(--st-font);font-size:.875rem;line-height:1.4;padding:.4rem .9rem;cursor:pointer;
  border-radius:var(--st-button-radius);border:1px solid var(--st-border-color);
  background:var(--st-background-color);color:var(--st-text-color)}
-button:hover{border-color:var(--st-primary-color);color:var(--st-primary-color)}
+button:hover:not(:disabled){border-color:var(--st-primary-color);color:var(--st-primary-color)}
 button:focus-visible{outline:2px solid var(--st-primary-color);outline-offset:2px}
 button.primary{background:var(--st-primary-color);border-color:var(--st-primary-color);color:#FFFFFF;font-weight:600}
 button.primary:hover{filter:brightness(1.1);color:#FFFFFF}
@@ -439,8 +510,15 @@ button[hidden]{display:none}
 COMPONENT = st.components.v2.component('regionlab_canvas', html='''
 <div>
 <div class="threshold" data-threshold hidden>
- <div class="top"><label for="rl-cutoff"><span data-measure>Threshold</span> <output data-value></output></label>
-  <span class="mode" data-mode></span><button type="button" data-auto>Auto (Otsu)</button></div>
+ <div class="top">
+  <div class="segmented segmented-sm" role="group" aria-label="Threshold measure">
+   <button type="button" data-measure-btn="Brightness">Brightness</button>
+   <button type="button" data-measure-btn="Greenness">Greenness</button>
+  </div>
+  <output data-value></output>
+  <span class="mode" data-mode></span>
+  <button type="button" data-auto>Auto (Otsu)</button>
+ </div>
  <input id="rl-cutoff" type="range" min="0" max="255" step="1" data-range>
  <div class="presets" data-presets>Presets <button type="button" data-preset="100">low · 100</button>
   <button type="button" data-preset="125">medium · 125</button>
@@ -454,12 +532,25 @@ COMPONENT = st.components.v2.component('regionlab_canvas', html='''
  <input id="rl-snap" type="range" min="0" max="100" step="1" data-snap-range>
 </div>
 <p class="hint" data-hint></p>
-<canvas tabindex="0" aria-label="Image annotation canvas"></canvas>
+<div class="stage" data-stage>
+ <canvas tabindex="0" aria-label="Image annotation canvas"></canvas>
+ <div class="busy" data-busy hidden role="status" aria-live="polite">
+  <span class="spinner" aria-hidden="true"></span><span>Running SAM 3…</span>
+ </div>
+</div>
+<div class="actions">
+ <button type="button" class="primary" data-finish>Finish polygon</button>
+ <div class="segmented" role="group" aria-label="Canvas actions">
+  <button type="button" data-cancel title="Cancel drawing (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span>Cancel</span></button>
+  <button type="button" data-reset title="Fit image to view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/></svg><span>Fit</span></button>
+  <button type="button" data-zoom title="Zoom region"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg><span>Zoom</span></button>
+  <button type="button" data-undo title="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
+  <button type="button" data-redo title="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg><span>Redo</span></button>
+ </div>
+</div>
 <p class="keys">Scroll to pan · Command/Ctrl + scroll vertically to zoom · Shift + scroll to pan horizontally ·
- hold Space and drag or right-drag to pan · Esc cancels · Shift adds to the selected object,
- Alt cuts from it</p>
-<div class="actions"><button type="button" class="primary" data-finish>Finish polygon</button>
-<button type="button" data-cancel>Cancel drawing</button><button type="button" data-reset>Fit image</button></div></div>
+ hold Space and drag or right-drag to pan · Esc cancels or exits zoom · Shift adds to the selected object,
+ Alt cuts from it</p></div>
 ''', css=CSS, js=JS)
 
 
@@ -481,14 +572,17 @@ def payload_bytes(data):
 
 def show(image_url, overlay_url, *, width, height, image_id, image_key, tool, size, opacity, color, shapes,
          threshold, key, on_cutoff_change, on_snap_change=None, revision=None, sam_side=1008, native_size=None,
-         color_pick=None, sam=None, threshold_pick=None):
+         color_pick=None, sam=None, threshold_pick=None, zoom_active=False, can_undo=False, can_redo=False,
+         zoom_selected=False, zoom_disabled=False):
     side = 'greener' if threshold.get('channel') == 'excess_green' else ('darker' if threshold['darker'] else 'lighter')
     hint = HINTS[tool].format(side=side)
     data = {'image': image_url, 'overlay': overlay_url, 'image_id': image_id, 'image_key': image_key,
         'width': width, 'height': height, 'tool': tool, 'size': size, 'opacity': opacity, 'color': color,
         'revision': revision, 'shapes': shapes, 'threshold': threshold, 'hint': hint, 'sam_side': sam_side,
         'native_size': native_size or (width, height), 'color_pick': color_pick, 'sam': sam,
-        'threshold_pick': threshold_pick}
+        'threshold_pick': threshold_pick, 'zoom_active': bool(zoom_active),
+        'can_undo': bool(can_undo), 'can_redo': bool(can_redo),
+        'zoom_selected': bool(zoom_selected), 'zoom_disabled': bool(zoom_disabled)}
     if payload_bytes(data) > message_budget():
         st.warning('This view and its overlays exceed the server display limit. Clear the preview or choose a smaller zoom region.')
         return None
