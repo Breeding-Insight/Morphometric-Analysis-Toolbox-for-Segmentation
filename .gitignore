@@ -50,3 +50,13 @@ CLAUDE.local.md
 AGENTS.local.md
 .claude/
 .agents/
+
+# RegionLab projects and internal datasets
+projects/
+sam3/
+*.sqlite3
+*.sqlite3-journal
+# Inherited local build output is reference-only.
+legacy/build/
+legacy/src/*.egg-info/
+legacy/weights/

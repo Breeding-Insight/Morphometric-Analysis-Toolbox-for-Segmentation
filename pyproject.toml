@@ -3,77 +3,34 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mats-morpho"
-version = "1.0.0"
-description = "Field morphometric tools: RF-DETR marker detection + BiRefNet leaf segmentation from photos of a printed calibration template."
+name = "regionlab-internal"
+version = "0.1.0"
+description = "Internal image annotation and dataset preparation workbench"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
-authors = [
-    { name = "A.J. Ackerman" },
-    { name = "Tyr Wiesner-Hanks" },
-    { name = "Edwin Reidel" },
-]
-keywords = ["plant phenomics", "morphometrics", "leaf area", "segmentation", "RF-DETR", "BiRefNet"]
-classifiers = [
-    "Programming Language :: Python :: 3",
-    "Topic :: Scientific/Engineering :: Image Recognition",
-    "Intended Audience :: Science/Research",
-]
-
-# Runtime dependencies for the pipeline + CLI. QR codes are decoded with OpenCV
-# by default, so there is no system-library requirement here -- everything below
-# installs from wheels. Enhanced QR reading is the optional `qr` extra below;
-# its pyzbar backend additionally needs the system `zbar` library, while
-# QReader works without it.
-dependencies = [
-    "rfdetr==1.5.2",
-    "transformers",
-    "torch",
-    "torchvision",
-    # Required by the bundled BiRefNet architecture.  They stay normal runtime
-    # dependencies so selecting BiRefNet never requires environment-specific
-    # setup beyond installing MATS itself.
-    "einops",
-    "kornia",
-    "timm",
-    "opencv-python",
-    "pillow",
-    "numpy",
-    "tqdm",
-    "huggingface_hub>=0.23",
-]
+authors = [{ name = "A.J. Ackerman" }]
+dependencies = ["streamlit>=1.60,<2", "opencv-python-headless>=4.8", "numpy>=1.24", "pillow>=10"]
 
 [project.optional-dependencies]
-# Enhanced QR reading: pyzbar + qreader fallbacks for codes OpenCV can't decode
-# (glare, skew, blur). pyzbar additionally needs the system library `zbar`
-# (apt: libzbar0; brew: zbar; conda: `conda install -c conda-forge zbar`), but
-# QReader remains usable without Conda or zbar.
-qr = ["pyzbar", "qreader"]
-# The Streamlit GUI and the Template Creator page.
-app = ["streamlit", "reportlab", "qrcode"]
-# Development / testing (no torch needed for the dependency-light tests).
-dev = ["pytest"]
+dev = ["pytest", "toml"]
+notebook = ["ipykernel", "matplotlib", "pandas"]
+assist = ["torch>=2.4", "transformers>=5.0", "safetensors"]
 
 [project.scripts]
-mats = "mats.cli:main"
-
-[project.urls]
-Homepage = "https://github.com/Breeding-Insight/Morphometric-Analysis-Toolbox-for-Segmentation"
-Issues = "https://github.com/Breeding-Insight/Morphometric-Analysis-Toolbox-for-Segmentation/issues"
+regionlab = "regionlab.cli:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
-include-package-data = true
+include-package-data = false
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["regionlab*"]
+namespaces = true
 
 [tool.setuptools.package-data]
-mats = [
-    "app/.streamlit/config.toml",
-    "app/assets/*.svg",
-    "app/assets/samples/*.md",
-    "app/assets/samples/*/*.jpg",
-    "models/birefnet/LICENSE",
-]
+regionlab = ["app/*.py", "app/app_pages/*.py", "app/assets/*.svg", "app/.streamlit/config.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/regionlab"]

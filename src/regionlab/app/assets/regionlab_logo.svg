@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 32" width="168" height="32" role="img" aria-label="RegionLab">
+  <rect width="32" height="32" rx="8" fill="#7950A3"/>
+  <path d="M8 21 L12 9 L23 11 L25 22 L15 25 Z" fill="#5EEAD4" fill-opacity="0.35" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+  <g fill="#5EEAD4" stroke="#FFFFFF" stroke-width="1.2">
+    <circle cx="8" cy="21" r="2.4"/><circle cx="12" cy="9" r="2.4"/><circle cx="23" cy="11" r="2.4"/>
+    <circle cx="25" cy="22" r="2.4"/><circle cx="15" cy="25" r="2.4"/>
+  </g>
+  <text x="42" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Source Sans Pro', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#F4EFFA">Region<tspan fill="#5EEAD4">Lab</tspan></text>
+</svg>

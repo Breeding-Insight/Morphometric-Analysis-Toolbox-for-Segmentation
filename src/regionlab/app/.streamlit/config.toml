@@ -1,0 +1,57 @@
+# RegionLab's only theme source. Streamlit reads this script-level file for
+# every launch path, so cli.py must not override it with STREAMLIT_THEME_* vars.
+# tests/regionlab/test_theme.py enforces the contrast floors noted below.
+
+[theme]
+base = "light"
+primaryColor = "#7950A3"              # brand plum; white button text 6.0:1
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F0EAF5"  # brand pale lilac
+textColor = "#1E1530"                 # 17.4:1 on white
+linkColor = "#0F766E"                 # deep teal; 5.5:1
+linkUnderline = false
+borderColor = "#8F7BA8"               # 3.8:1; widget outlines stay visible
+showWidgetBorder = true
+showSidebarBorder = false
+baseRadius = "medium"
+buttonRadius = "medium"
+font = "sans-serif"
+headingFontSizes = ["2rem", "1.5rem", "1.2rem", "1rem", "0.9rem", "0.8rem"]
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+codeBackgroundColor = "#F0EAF5"
+dataframeBorderColor = "#C9BCDA"
+dataframeHeaderBackgroundColor = "#F0EAF5"
+
+# Review status colors (badges, callouts). Teal means approved.
+greenColor = "#0D9488"
+greenTextColor = "#0F766E"
+greenBackgroundColor = "#CCFBF1"
+violetColor = "#7950A3"
+violetTextColor = "#6A3F96"
+violetBackgroundColor = "#EDE4F6"
+orangeColor = "#C2410C"
+redColor = "#B42318"
+grayColor = "#6B6478"
+blueColor = "#2563EB"
+yellowColor = "#A16207"
+
+[theme.sidebar]
+backgroundColor = "#2B1D3F"           # deep plum
+secondaryBackgroundColor = "#4A3666"
+textColor = "#F4EFFA"                 # 13.8:1
+borderColor = "#8A74AE"               # 3.8:1
+primaryColor = "#5EEAD4"              # light teal accent; never a button fill
+codeBackgroundColor = "#4A3666"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+address = "127.0.0.1"
+showEmailPrompt = false
+# Megabytes per uploaded file. Scans run to hundreds of MB; import then shrinks the working copy.
+# Uploads are held in memory, so Copy from a folder suits large batches better.
+maxUploadSize = 1024

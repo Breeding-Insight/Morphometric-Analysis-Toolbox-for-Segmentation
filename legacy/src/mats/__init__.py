@@ -1,0 +1,19 @@
+"""MATS -- Morphometric Analysis Toolbox for Segmentation.
+
+RF-DETR fiducial-marker detection, perspective correction, and Otsu or optional
+BiRefNet segmentation turn template photographs into leaf measurements.
+
+Public entry points:
+    mats run             batch-measure a folder of images
+    mats app             launch the Streamlit GUI
+    mats fetch-weights   download the model checkpoints
+    mats doctor          report the environment
+"""
+
+__version__ = "1.1.0"
+
+# Light-weight re-exports only. Importing heavy pipeline symbols (torch, rfdetr)
+# is deferred to `mats.core`, so `import mats` and `mats.dimensions` stay cheap.
+from .dimensions import TEMPLATE_DIM_PATTERN, parse_template_dimensions
+
+__all__ = ["__version__", "TEMPLATE_DIM_PATTERN", "parse_template_dimensions"]
